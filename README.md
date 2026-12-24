@@ -70,3 +70,10 @@ Built on [Final Lap](https://github.com/huypham85/final-lap) by huypham85, under
 - Scanned surfaces and trees from [Poly Haven](https://polyhaven.com), CC0. Typeface: Titillium Web, SIL Open Font License
 
 This is a fan project, not affiliated with or endorsed by Rustavi International Motorpark, Formula 1, the FIA or any team. Team names belong to their owners.
+
+## Added to the original
+
+- **Rustavi:** the real 4.14 km layout, its hills, buildings and gravel traps.
+- **Day and night:** choose **Time** in the menu. Every weather type works in both.
+- **Ghost and live gap:** your best lap is saved for each weather type. The gap to it is shown as you drive, and in free practice a see-through car drives it.
+- **Phones and tablets:** touch controls, full screen and lighter graphics.

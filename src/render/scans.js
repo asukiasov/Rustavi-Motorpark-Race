@@ -1,5 +1,5 @@
 // Scanned surfaces and trees, CC0 from Poly Haven (sources: src/tex/SOURCES.md).
-import * as THREE from 'three'; import { HT, tH } from './bend.js';
+import * as THREE from 'three'; import { HT, tH } from './bend.js'; import { SKY, SUN } from './sky.js';
 import roadUrl from '../tex/road.webp'; import grassUrl from '../tex/grass.webp'; import concUrl from '../tex/concrete.webp'; import treeUrl from '../tex/trees.webp'; import treeNUrl from '../tex/trees-n.webp';
 
 const all = [], load = (url, o = {}) => { if (typeof document === 'undefined') return new THREE.Texture(); let done; all.push(new Promise(f => { done = f; })); const t = new THREE.TextureLoader().load(url, done, undefined, done); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return Object.assign(t, o); };
@@ -32,11 +32,11 @@ export function makeTrees(list, lamps, fog) {
       vec4 c0=textureGrad(map,a,dx,dy),c1=textureGrad(map,b,dx,dy);float al=mix(c0.a,c1.a,k),px=max(length(dFdx(q)),length(dFdy(q)))*512.;al*=1.+.22*max(0.,log2(max(px,1.)));if(al<.3)discard;
       vec3 c=mix(c0.rgb*c0.a,c1.rgb*c1.a,k)/max(mix(c0.a,c1.a,k),.01);c=pow(c,vec3(2.2))*tint;c=mix(vec3(dot(c,vec3(.3,.6,.1))),c,.66)*.82;
       vec3 n=mix(textureGrad(nm,a,dx,dy).xyz,textureGrad(nm,b,dx,dy).xyz,k)*2.-1.;n=normalize(R*n.x+vec3(0.,n.y,0.)+D*n.z);
-      vec3 L=lp-wp;float d2=dot(L,L);L/=sqrt(d2);float at=1./(1.+d2/70.),nl=dot(n,L);vec3 V=normalize(cameraPosition-wp);
+      ${SKY.day ? `vec3 L=normalize(vec3(${SUN}.));float at=1.` : 'vec3 L=lp-wp;float d2=dot(L,L);L/=sqrt(d2);float at=1./(1.+d2/70.)'},nl=dot(n,L);vec3 V=normalize(cameraPosition-wp);
       float leaf=smoothstep(.0,.03,c.g-c.r*.85);float lit=max(0.,(nl+.3)/1.3)+leaf*.55*pow(max(0.,dot(-V,L)),3.);
       float sp=pow(max(0.,dot(n,normalize(L+V))),22.)*wet*.05;
       vec3 amb=mix(vec3(.075,.06,.045),vec3(.05,.06,.08),n.y*.5+.5);
-      vec3 o=c*(amb+vec3(3.1,3.2,3.3)*at*lit)+vec3(3.4,3.6,3.9)*at*sp;
+      vec3 o=c*(amb${SKY.day ? '*14.' : ''}+vec3(3.1,3.2,3.3)*at*lit)+vec3(3.4,3.6,3.9)*at*sp;
       gl_FragColor=vec4(o,clamp((al-.42)/max(fwidth(al),.001)+.5,0.,1.));if(gl_FragColor.a<.05)discard;
       #include <fog_fragment>
     }` })); m.frustumCulled = false; m.userData.u = u; return m;

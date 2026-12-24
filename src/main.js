@@ -2,9 +2,9 @@ import { scansReady } from './render/scans.js';
 import * as THREE from 'three';
 import { makeTrack, mod } from './track.js'; import { DT } from './physics.js'; import { makeRace, fieldSkills, LEVELS, WEATHER } from './race.js'; import { TEAMS } from './teams.js';
 import { makeWorld, LAMP_GAP } from './render/world.js'; import { makeCarModel, poseCar, fitTyres, setEnv, wheelScreen } from './render/car.js'; import { makeSpray, makeRain, makePost } from './render/fx.js';
-import { bend } from './render/bend.js'; import { height } from './terrain.js'; import { goFull, isPortrait, isTouch, makeTouch } from './touch.js'; import { canBrake, makeInput } from './input.js'; import { makeAudio } from './audio.js'; import { makeUI, fmt } from './ui.js';
+import { SKY } from './render/sky.js'; import { makeGhost } from './ghost.js'; import { FOG } from './render/world.js'; import { bend } from './render/bend.js'; import { height } from './terrain.js'; import { goFull, isPortrait, isTouch, makeTouch } from './touch.js'; import { canBrake, makeInput } from './input.js'; import { makeAudio } from './audio.js'; import { makeUI, fmt } from './ui.js';
 
-const DEF = { team: 0, rivals: 10, level: 1, laps: 3, weather: 'dry', steerA: 1, tc: 1, abs: 1, brk: 1.2, bite: 2, brakeKey: 'KeyS', auto: 1, line: 0, sens: 3, rumble: 80, gfx: isTouch() ? 'low' : 'auto', fx: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1, volume: 70, cam: 0, rustavi: {} };
+const DEF = { team: 0, rivals: 10, level: 1, laps: 3, weather: 'dry', time: 'day', ghost: 1, steerA: 1, tc: 1, abs: 1, brk: 1.2, bite: 2, brakeKey: 'KeyS', auto: 1, line: 0, sens: 3, rumble: 80, gfx: isTouch() ? 'low' : 'auto', fx: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1, volume: 70, cam: 0, rustavi: {} };
 const store = { get() { try { return JSON.parse(localStorage.getItem('rustavi-lap') || '{}'); } catch { return {}; } }, set(v) { try { localStorage.setItem('rustavi-lap', JSON.stringify(v)); } catch {} } };
 const cfg = { ...DEF, ...store.get() }; if (!TEAMS[cfg.team]) cfg.team = 0; if (!canBrake(String(cfg.brakeKey))) cfg.brakeKey = DEF.brakeKey; if (cfg.best || cfg.bests) { delete cfg.best; delete cfg.bests; } if (!WEATHER.some(w => w[1] === cfg.weather)) cfg.weather = 'dry';
 const save = () => store.set(cfg), clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, t) => a + (b - a) * t, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
@@ -15,21 +15,24 @@ async function boot() {
   const canvas = document.getElementById('gl'); let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch { document.getElementById('loadT').textContent = 'This browser cannot open 3D graphics (WebGL 2). Turn on hardware acceleration or try Chrome.'; return; }
   renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
-  const T = makeTrack(), W = makeWorld(T, renderer), cam = new THREE.PerspectiveCamera(60, 1, .12, 1500), spray = makeSpray(), rain = makeRain(), post = makePost(renderer, W.scene, cam);
+  SKY.day = cfg.time === 'day'; const T = makeTrack(), W = makeWorld(T, renderer), cam = new THREE.PerspectiveCamera(60, 1, .12, 1500), spray = makeSpray(), rain = makeRain(), post = makePost(renderer, W.scene, cam);
+  if (SKY.day) post.bloom.threshold = 3;
   W.refl.add(spray.mesh); W.scene.add(rain.mesh); const rRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 0 }); W.U.uRefl.value = rRT.texture;
   const models = TEAMS.map((t, i) => { const m = makeCarModel(t, isTouch() ? 1024 : i === cfg.team ? 3072 : 2048); setEnv(m, W.envTex); m.visible = false; W.refl.add(m); return m; });
-  bend(W.scene); const input = makeInput(cfg), audio = makeAudio(cfg);
+  const ghost = makeGhost(models[cfg.team], T); W.refl.add(ghost.mesh); bend(W.scene); const input = makeInput(cfg), audio = makeAudio(cfg);
   let race = null, me = null, state = 'menu', free = false, acc = 0, clock = 0, paused = false, view = null, rep = null, rec = [], doneT = 0, lost = false, fade = 1, fadeTo = 0, shotT = 0;
 
   const ui = makeUI(cfg, TEAMS, {
     race: f => { if (isTouch()) goFull(); startRace(f); }, resume: () => { if (isTouch()) goFull(); paused = false; ui.pauseNote(''); ui.show('race'); }, restart: () => startRace(free), quit: () => startMenu(),
-    change: k => { save(); if (['team', 'weather', 'rivals'].includes(k) && state === 'menu') startMenu(true); applyCfg(); },
+    change: k => { save(); if (k === 'time') { document.getElementById('loadT').textContent = 'Changing the light'; document.body.dataset.screen = 'load'; setTimeout(() => location.reload(), 60); return; } if (['team', 'weather', 'rivals'].includes(k) && state === 'menu') startMenu(true); applyCfg(); },
   }, input, audio);
   makeTouch(input, cfg, () => { if (state === 'race' && !paused && !me.done) pause(''); });
   ui.initMap(T);
   input.onLost = () => { if (state === 'race' && !paused && !me.done) pause('Gamepad disconnected. Reconnect it and choose Resume, or carry on with the keyboard.'); ui.controls(); };
   input.onFound = () => { if (paused) ui.pauseNote('Gamepad connected.'); ui.controls(); };
   function pause(n) { paused = true; input.stopRumble(); ui.pauseNote(n); ui.show('pause'); }
+  // phones take the graphics memory back from pages in the background: start again, on low graphics if it keeps happening
+  renderer.domElement.addEventListener('webglcontextlost', () => { const again = () => { let last = 0; try { last = +sessionStorage.getItem('rustavi-lost') || 0; sessionStorage.setItem('rustavi-lost', Date.now()); } catch {} if (Date.now() - last < 60000) { if (cfg.gfx === 'low') { document.getElementById('loadT').textContent = 'The graphics stopped working. Close other tabs and reload the page.'; document.body.dataset.screen = 'load'; return; } cfg.gfx = 'low'; save(); } location.reload(); }; if (document.hidden) document.addEventListener('visibilitychange', again, { once: true }); else again(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'race' && !paused && !me.done) pause(''); });
 
   function applyCfg() { if (me) me.assist = { tc: cfg.tc, abs: cfg.abs, steer: cfg.steerA, auto: !!cfg.auto, brk: cfg.brk }; W.U.uLine.value = state === 'race' && cfg.line ? 1 : 0; resize(); }
@@ -40,7 +43,7 @@ async function boot() {
     state = 'menu'; paused = false; rep = null; me = null; document.body.dataset.rep = 0; input.stopRumble();
     race = makeRace(T, { laps: 9, weather: cfg.weather === 'change' ? 'light' : cfg.weather, cars: [TEAMS[cfg.team], ...others(cfg.rivals)].map(team => ({ team, skill: .8 })) }); race.cars.forEach(c => { c.prev = c.cur = null; }); setCars(); applyCfg(); if (!keep) { fade = 1; ui.show('menu'); shotT = 0; }
   }
-  function startRace(f) { audio.start(); free = f; state = 'race'; paused = false; rep = null; rec = []; doneT = 0; document.body.dataset.rep = 0; const mine = { team: TEAMS[cfg.team], skill: null }; race = makeRace(T, { laps: cfg.laps, free, weather: cfg.weather, cars: free ? [mine] : [...others(cfg.rivals).map((team, i) => ({ team, skill: fieldSkills(LEVELS[cfg.level][1], cfg.rivals)[i] })), mine] }); me = race.cars.find(c => c.human); setCars(); applyCfg(); acc = 0; fade = 1; ui.initRace(race); ui.pauseNote(''); ui.show('race'); input.poll(.016, 0); }
+  function startRace(f) { audio.start(); free = f; state = 'race'; paused = false; rep = null; rec = []; doneT = 0; document.body.dataset.rep = 0; const mine = { team: TEAMS[cfg.team], skill: null }; race = makeRace(T, { laps: cfg.laps, free, weather: cfg.weather, cars: free ? [mine] : [...others(cfg.rivals).map((team, i) => ({ team, skill: fieldSkills(LEVELS[cfg.level][1], cfg.rivals)[i] })), mine] }); me = race.cars.find(c => c.human); ghost.start(cfg.weather); setCars(); applyCfg(); acc = 0; fade = 1; ui.initRace(race); ui.pauseNote(''); ui.show('race'); input.poll(.016, 0); }
 
   // --- pose: what the renderer needs, same shape live and in replay
   const snap = c => ({ x: c.x, y: c.y, h: c.h, vx: c.vx, vy: c.vy, st: c.steer, sp: [...c.spinA], p: c.body.p, r: c.body.r, hv: c.body.h, v: c.speed, rpm: c.rpm, thr: c.throttle, brk: c.brake, s: c.s, d: c.d, wat: Math.max(c.waterAt[2], c.waterAt[3]), slip: Math.max(...c.slip), rough: c.surf.filter(k => k === 1).length * .25 + c.surf.filter(k => k === 2).length * .16, ax: c.ax, ay: c.ay, id: c.id, model: c.model });
@@ -93,7 +96,7 @@ async function boot() {
   // --- size and automatic quality
   let rainOn = true, rainN = 18000;
   function weatherLook({ rain: r, wet }) {
-    W.U.uWet.value = W.HN.treeU.wet.value = wet; W.U.uRain.value = r; const h = .35 + .65 * Math.max(r, wet * .5); W.U.uFogD.value = .0052 * h; W.scene.fog.density = .0048 * h; W.glow.material.uniforms.haze.value = h; W.beamU.k.value = .25 + .75 * Math.max(r, wet * .4);
+    W.U.uWet.value = W.HN.treeU.wet.value = wet; W.U.uRain.value = r; const h = .35 + .65 * Math.max(r, wet * .5); W.U.uFogD.value = .0052 * h; W.scene.fog.density = .0048 * h; W.glow.material.uniforms.haze.value = h; if (SKY.day) { const k = sm(0, .6, wet); FOG.setRGB(lerp(.50, .36, k), lerp(.60, .39, k), lerp(.72, .42, k)); W.scene.fog.color.copy(FOG); W.key.intensity = lerp(6, 1.4, k); W.hemi.intensity = lerp(2.6, 2, k); W.U.uFogD.value *= .5; W.scene.fog.density *= .5; } W.beamU.k.value = .25 + .75 * Math.max(r, wet * .4);
     rainOn = r > .02; rain.u.I.value = .55 + .45 * r; rain.mesh.geometry.setDrawRange(0, 2 * Math.round(rainN / 2 * r));
   }
   const phone = isTouch(); let upright = 0, scale = 1, low = false, ft = 16, slowN = 0, fastN = 0;
@@ -106,7 +109,7 @@ async function boot() {
     for (const e of ev) {
       if (e.k === 'light' && state === 'race') audio.blip(420, .16, .1, 'square'); if (e.k === 'go' && state === 'race') { audio.blip(840, .5, .1, 'square'); input.rumble(.7, .7); }
       if (e.k === 'hit' && me && (e.c === me || e.o === me)) { audio.thud(e.p); input.rumble(1, 1); }
-      if (e.k === 'lap' && me && e.c === me) { const b0 = cfg.rustavi[race.weather], pb = !b0 || e.t < b0; if (pb) { cfg.rustavi = { ...cfg.rustavi, [race.weather]: e.t }; save(); } if (!me.done) { if (!free && me.lapT.length === race.laps - 1) ui.msg('Final lap', '', 2600); else ui.msg(pb ? 'Personal best ' + fmt(e.t) : fmt(e.t), pb ? 'good' : ''); } }
+      if (e.k === 'lap' && me && e.c === me) { ghost.lap(e.t); const b0 = cfg.rustavi[race.weather], pb = !b0 || e.t < b0; if (pb) { cfg.rustavi = { ...cfg.rustavi, [race.weather]: e.t }; save(); } if (!me.done) { if (!free && me.lapT.length === race.laps - 1) ui.msg('Final lap', '', 2600); else ui.msg(pb ? 'Personal best ' + fmt(e.t) : fmt(e.t), pb ? 'good' : ''); } }
       if (e.k === 'finish' && e.c === me) { doneT = clock; const w = race.order().indexOf(me); ui.msg(w ? 'You finished ' + ui.ord(w + 1) : 'You won', w ? '' : 'good', 3400); input.rumble(.5, .5); }
       if (e.k === 'sky' && state === 'race' && !me.done) ui.msg(e.up ? 'Rain is starting' : 'Rain is easing', '', 3000);
       if (e.k === 'finish' && ui.screen === 'result') ui.result(race);
@@ -133,13 +136,13 @@ async function boot() {
     else if (!paused) {
       clock += dt; acc += dt;
       while (acc >= DT) { acc -= DT; const last = acc < DT; if (last) race.cars.forEach(c => { c.prev = snap(c); }); race.step(DT); race.cars.forEach(c => { springs(c, DT); if (last) c.cur = snap(c); }); }
-      handle(race.events.splice(0));
+      if (state === 'race' && !me.done) ghost.record(race, me); handle(race.events.splice(0));
     }
     let P = race.cars.map(c => c.cur ? mix(c.prev || c.cur, c.cur, clamp(acc / DT, 0, 1)) : snap(c));
     if (state === 'race' && !paused && !rep && race.phase === 'race' && !free) { if (!rec.length || clock - rec[rec.length - 1].t > .03) rec.push({ t: clock, P, sky: race.sky }); while (rec[0].t < clock - 40) rec.shift(); }
     let sky = race.sky;
     if (rep) { rep.t += dt; if (rep.t >= rep.end) { rep.t = rep.start; rep.i = 0; spray.clear(); fade = 1; camS.mode = ''; } while (rep.i < rec.length - 2 && rec[rep.i + 1].t < rep.t) rep.i++; const a = rec[rep.i], b = rec[rep.i + 1]; sky = a.sky; P = a.P.map((x, k) => mix(x, b.P[k], clamp((rep.t - a.t) / Math.max(.001, b.t - a.t), 0, 1))); }
-    weatherLook(sky);
+    weatherLook(sky); ghost.show(state === 'race' && free && !!cfg.ghost, P[me ? P.findIndex(p => p.id === me.id) : 0]);
     const mode = state === 'menu' ? 'menu' : rep ? 'show' : me.done ? 'tv' : ['chase', 'pod', 'tv'][cfg.cam], fi = me ? P.findIndex(p => p.id === me.id) : 0, foc = P[fi]; let oth = null, od = 1e9; for (const p of P) if (p !== foc) { const d = Math.hypot(p.x - foc.x, p.y - foc.y); if (d < od) { od = d; oth = p; } }
     const g = camera(foc, oth, dt, mode, I.back && state === 'race' && !rep && !paused);
     if (mode === 'menu' && innerWidth / innerHeight > 1.15) cam.setViewOffset(innerWidth, innerHeight, -innerWidth * .17, 0, innerWidth, innerHeight); else if (cam.view?.enabled) cam.clearViewOffset();
@@ -152,7 +155,7 @@ async function boot() {
     // sound follows the camera
     const right = V(1, 0, 0).applyQuaternion(cam.quaternion); const au = P.map((p, i) => { const d = V(p.x, .5 + height(p.x, p.y), -p.y).sub(cam.position), l = Math.max(d.length(), .1), rv = g.tv ? (d.x * p.vx - d.z * p.vy) / l : 0; return { rpm: p.rpm, thr: p.thr, dist: Math.max(0, l - (mode === 'chase' && i === fi ? 6 : 0)), pan: d.dot(right) / l * (i === fi && !g.tv ? 0 : .9), dop: 1 / (1 + clamp(rv / 340, -.4, .4)), speed: p.v, slip: p.slip, rough: p.rough, water: p.wat }; }); const f0 = au.splice(fi, 1)[0]; au.sort((a, b) => a.dist - b.dist); au.unshift(f0); audio.update(state === 'menu' ? [] : au, paused ? 0 : state === 'menu' || rep ? .3 : 1, sky);
     if (state === 'race' && !paused && !me.done) { const v = sm(4, 30, me.speed), k = me.surf.filter(x => x).length / 4 * v; const lock = Math.max(0, ...me.kap.map(x => -x)) > .16 && me.brake > .2 ? 1 : 0, spin = clamp((Math.max(me.slip[2], me.slip[3]) - 1.1) * .4, 0, .6) * v; const s = Math.max(k * .55, me.hit), w = Math.max(spin, me.absOn * .35, k * .3, .05 * me.throttle, .22 * me.brake * v); if (s + w > .04) input.rumble(s, w, Math.max(me.absOn * .5, lock * .7, .25 * me.brake * v), Math.max(me.tcOn * .35, spin)); }
-    if (state === 'race') { ui.hud(race, me, cfg.rustavi[race.weather]); if (me.wrong > 1.2 && clock > wrongMsg) { ui.msg('Wrong way', 'warn', 700); wrongMsg = clock + .5; } if (me.done && !rep && clock - doneT > 4 && ui.screen === 'race') showResult(); }
+    if (state === 'race') { ui.hud(race, me, cfg.rustavi[race.weather], ghost.gap); if (me.wrong > 1.2 && clock > wrongMsg) { ui.msg('Wrong way', 'warn', 700); wrongMsg = clock + .5; } if (me.done && !rep && clock - doneT > 4 && ui.screen === 'race') showResult(); }
     draw();
   }
   function draw() { renderer.shadowMap.needsUpdate = false; W.road.visible = W.ground.visible = rain.mesh.visible = false; W.noRefl.forEach(m => m.visible = false); W.refl.scale.y = -1; W.refl.updateMatrixWorld(true); renderer.setRenderTarget(rRT); renderer.clear(); renderer.render(W.scene, cam); renderer.setRenderTarget(null); W.refl.scale.y = 1; W.refl.updateMatrixWorld(true); W.noRefl.forEach(m => m.visible = true); W.road.visible = W.ground.visible = true; rain.mesh.visible = rainOn; W.key.castShadow = !low; renderer.shadowMap.needsUpdate = !low; post.comp.render(); }

@@ -100,7 +100,7 @@ export function stepCar(c, T, dt = DT) {
     if (ad < HALF_WIDTH) { c.surf[k] = 0; mu = 1.36 * (1 - .42 * Math.max(0, wat - .22) * clamp((sp - 28) / 38, 0, 1)); if (Math.abs(wd - T.line[c.i]) < 1.8) mu *= 1.025 + .28 * T.wet * (1 - T.wet); }
     else if (ad < HALF_WIDTH + KERB && T.kerb[c.i] > .5) { c.surf[k] = 1; mu = 1.12; }
     else if (T.street[c.i]) { c.surf[k] = 0; mu = 1.18; } // dusty asphalt beside the avenue
-    else if (ad > 10 && T.gravel[wd > 0 ? 0 : 1][c.i] > .5) { c.surf[k] = 2; mu = .55; roll = .2; } // gravel trap
+    else if (ad > 10 && T.gravel[wd > 0 ? 0 : 1][c.i] > .5) { c.surf[k] = 2; mu = .55; roll = .05 + .15 * clamp(sp / 10, 0, 1); } // gravel trap: digs in at speed, but you can always crawl out
     else { c.surf[k] = 2; mu = .62; roll = .055; }
     mu *= gr * (f ? 1 : 1.045);
     const Fz = c.load[k]; mu *= clamp(1.05 - .05 * Fz / 2000, .8, 1.06);

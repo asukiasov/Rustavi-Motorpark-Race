@@ -12,7 +12,7 @@ export function makeUI(cfg, teams, act, input, audio) {
   const onoff = [['Off', 0], ['On', 1]], S = {
     menu: ['menuL', () => [
       { label: 'Race', go: () => act.race(false), cls: 'go' },
-      pick('Team', 'team', teams.map((t, i) => [`<span class="sw" style="background:${t.map}"></span>${t.name}`, i])), pick('Opponents', 'rivals', Array.from({ length: 10 }, (_, i) => [String(i + 1), i + 1])), pick('Difficulty', 'level', LEVELS.map((l, i) => [l[0], i])), pick('Laps', 'laps', [1, 2, 3, 5, 10, 20].map(n => [String(n), n])), pick('Weather', 'weather', WEATHER), null,
+      pick('Team', 'team', teams.map((t, i) => [`<span class="sw" style="background:${t.map}"></span>${t.name}`, i])), pick('Opponents', 'rivals', Array.from({ length: 10 }, (_, i) => [String(i + 1), i + 1])), pick('Difficulty', 'level', LEVELS.map((l, i) => [l[0], i])), pick('Laps', 'laps', [1, 2, 3, 5, 10, 20].map(n => [String(n), n])), pick('Weather', 'weather', WEATHER), pick('Time', 'time', [['Day', 'day'], ['Night', 'night']]), null,
       { label: 'Free practice', go: () => act.race(true) }, { label: 'Settings', go: () => U.show('settings', 'menu') }, { label: 'Controls', go: () => U.show('controls', 'menu') }]],
     settings: ['setL', () => [
       pick('Steering assist', 'steerA', [['Off', 0], ['Medium', .5], ['Full', 1]], 'Catches the car when the rear slides. Turn it off to hold the car entirely yourself.'),
@@ -23,6 +23,7 @@ export function makeUI(cfg, teams, act, input, audio) {
       bindKey('Brake key', 'brakeKey', 'Press Enter, then the key you want. ↓ always brakes too. Esc cancels.'),
       pick('Gearbox', 'auto', [['Automatic', 1], ['Manual', 0]], 'Manual uses RB and LB on the pad, E and Q on the keyboard.'),
       pick('Racing line', 'line', onoff, 'Painted on the road: green for throttle, amber to get ready, red to brake.'),
+      pick('Ghost car', 'ghost', onoff, 'In free practice, a see-through car drives your best lap. The time gap to it is always shown.'),
       range('Steering sensitivity', 'sens', 1, 5, 1, '', 'Low is calm around the centre. High turns in quickly.'),
       range('Vibration', 'rumble', 0, 100, 10, '%', 'Wheelspin, lock-ups, kerbs and contact.'),
       pick('Graphics', 'gfx', [['Auto', 'auto'], ['High', 'high'], ['Low', 'low']], 'Auto lowers the resolution if the frame rate drops below 60.'),
@@ -55,7 +56,8 @@ export function makeUI(cfg, teams, act, input, audio) {
   U.initMap = T => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let i = 0; i < T.n; i++) { x0 = Math.min(x0, T.X[i]); x1 = Math.max(x1, T.X[i]); y0 = Math.min(y0, T.Y[i]); y1 = Math.max(y1, T.Y[i]); } const k = Math.min(190 / (x1 - x0), 130 / (y1 - y0)); U.mp = (x, y) => [5 + (x - x0) * k, 135 - (y - y0) * k]; let d = ''; for (let i = 0; i < T.n; i += 4) d += (i ? 'L' : 'M') + U.mp(T.X[i], T.Y[i]).map(v => v.toFixed(1)).join(' '); $('mapP').setAttribute('d', d + 'Z'); $('mapB').setAttribute('d', d + 'Z'); const a = T.at(T.startS, -28), b = T.at(T.startS, 28); $('mapS').setAttribute('d', `M${U.mp(a.x, a.y)}L${U.mp(b.x, b.y)}`); };
   const TY = { dry: ['S', '#e3202c'], light: ['I', '#2fb457'], change: ['I', '#2fb457'], heavy: ['W', '#2f7fe0'] };
   U.initRace = R => { $('rows').innerHTML = ''; $('mapC').innerHTML = R.cars.map(c => `<circle r="${c.human ? 5.5 : 4}" fill="${c.human ? '#fff' : c.team.map}"/>`).join(''); for (const k in last) if (!/^g[RBT]$/.test(k)) delete last[k]; U.msg(''); };
-  U.hud = (R, c, best) => {
+  U.hud = (R, c, best, gap) => {
+    const gs = gap == null ? '' : (gap < 0 ? '−' : '+') + Math.abs(gap).toFixed(2); put('gap', gs); cls('gap', 'up', gap < 0);
     const o = R.order(), sig = o.map(x => x.id + (x.done ? 'd' : '')).join(), ty = TY[R.weather]; if (last.ord !== sig) { last.ord = sig; $('rows').innerHTML = o.map((x, i) => `<div class="row${x.human ? ' me' : ''}"><span class="p">${i + 1}</span><span class="c" style="background:${x.team.map}"></span><span class="nm">${x.team.code}</span><span class="g" id="g${i}"></span><span class="ty" style="--ty:${ty[1]}">${ty[0]}</span></div>`).join(''); for (let i = 0; i < 12; i++) delete last['g' + i]; last.gt = -1; }
     const n = Math.floor(performance.now() / 250); if (last.gt !== n) { last.gt = n; let gp = 0; o.forEach((x, i) => { const g = gp = i ? Math.max(R.gap(o[0], x), gp + .001) : 0; put('g' + i, R.free ? '' : R.phase === 'grid' ? '' : i === 0 ? 'Leader' : x.lapT.length < o[0].lapT.length - (o[0].dist % R.L < x.dist % R.L ? 0 : 1) && !x.done ? '+1 lap' : g < .001 ? '' : '+' + g.toFixed(g < 100 ? 3 : 1)); }); }
     put('lapL', R.free ? 'Practice lap' : 'Lap'); put('lap', String(R.free ? c.lapT.length + 1 : R.lapOf(c))); put('lapN', R.free ? '' : '/' + R.laps);
