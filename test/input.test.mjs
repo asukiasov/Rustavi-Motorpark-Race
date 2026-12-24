@@ -9,3 +9,10 @@ test('brake key: free keys only, any choice brakes, boost keeps a key', async ()
   key('keydown', 'ShiftLeft'); assert.deepEqual(hold(), [0, true]); key('keyup', 'ShiftLeft'); key('keydown', 'ArrowDown'); assert.equal(hold()[0], 1); key('keyup', 'ArrowDown');
   cfg.brakeKey = 'KeyJ'; key('keydown', 'KeyS'); assert.equal(hold()[0], 0); key('keyup', 'KeyS'); key('keydown', 'KeyJ'); assert.equal(hold()[0], 1);
 });
+test('touch: thumb steers, pedals press, buttons fire once, a menu lets everything go', async () => {
+  globalThis.addEventListener = (n, f) => {}; const { makeInput } = await import('../src/input.js'); Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true });
+  const I = makeInput({ bite: 2, sens: 3, rumble: 0, brakeKey: 'KeyS' }); I.device = 'touch'; I.releaseTouch = () => { I.touch.steer = 0; I.touch.gas = I.touch.brake = false; };
+  I.touch.steer = 1; I.touch.gas = true; for (let i = 0; i < 30; i++) I.poll(1 / 60, 50); assert.deepEqual([I.steer, I.throttle, I.brake], [1, 1, 0]);
+  I.taps.add('camera'); assert(I.poll(1 / 60, 50).ev.has('camera')); assert(!I.poll(1 / 60, 50).ev.has('camera'));
+  I.menu = true; for (let i = 0; i < 30; i++) I.poll(1 / 60, 50); assert.deepEqual([I.steer, I.throttle], [0, 0]);
+});

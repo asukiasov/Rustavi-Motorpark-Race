@@ -1,8 +1,8 @@
 # Rustavi Motorpark Race
 
-A night racing game on Rustavi International Motorpark, Georgia. It runs entirely in the browser, with a keyboard or an Xbox controller.
+A night racing game on Rustavi International Motorpark, Georgia. It runs entirely in the browser, with a keyboard, an Xbox controller or a touch screen.
 
-**Play: [asukiasov.github.io/Rustavi-Motorpark-Race](https://asukiasov.github.io/Rustavi-Motorpark-Race/)**. You need a computer, as there are no touch controls yet.
+**Play: [asukiasov.github.io/Rustavi-Motorpark-Race](https://asukiasov.github.io/Rustavi-Motorpark-Race/)**. It works on computers, phones and tablets. On iPhone, use Share → Add to Home Screen to play in full screen.
 
 | | |
 |---|---|
@@ -41,6 +41,9 @@ Every push to `main` runs the tests and publishes the game to GitHub Pages.
 | Look back | B | B |
 | Return to track | X | R |
 | Pause | Menu | Esc |
+| Full screen | | F |
+
+On a phone, hold it sideways: slide your left thumb to steer, and use the GAS, BRAKE and BOOST buttons on the right.
 
 ## Code
 

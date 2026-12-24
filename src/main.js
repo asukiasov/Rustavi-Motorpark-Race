@@ -2,9 +2,9 @@ import { scansReady } from './render/scans.js';
 import * as THREE from 'three';
 import { makeTrack, mod } from './track.js'; import { DT } from './physics.js'; import { makeRace, fieldSkills, LEVELS, WEATHER } from './race.js'; import { TEAMS } from './teams.js';
 import { makeWorld, LAMP_GAP } from './render/world.js'; import { makeCarModel, poseCar, fitTyres, setEnv, wheelScreen } from './render/car.js'; import { makeSpray, makeRain, makePost } from './render/fx.js';
-import { bend } from './render/bend.js'; import { height } from './terrain.js'; import { canBrake, makeInput } from './input.js'; import { makeAudio } from './audio.js'; import { makeUI, fmt } from './ui.js';
+import { bend } from './render/bend.js'; import { height } from './terrain.js'; import { goFull, isPortrait, isTouch, makeTouch } from './touch.js'; import { canBrake, makeInput } from './input.js'; import { makeAudio } from './audio.js'; import { makeUI, fmt } from './ui.js';
 
-const DEF = { team: 0, rivals: 10, level: 1, laps: 3, weather: 'dry', steerA: 1, tc: 1, abs: 1, brk: 1.2, bite: 2, brakeKey: 'KeyS', auto: 1, line: 0, sens: 3, rumble: 80, gfx: 'auto', fx: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1, volume: 70, cam: 0, rustavi: {} };
+const DEF = { team: 0, rivals: 10, level: 1, laps: 3, weather: 'dry', steerA: 1, tc: 1, abs: 1, brk: 1.2, bite: 2, brakeKey: 'KeyS', auto: 1, line: 0, sens: 3, rumble: 80, gfx: isTouch() ? 'low' : 'auto', fx: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1, volume: 70, cam: 0, rustavi: {} };
 const store = { get() { try { return JSON.parse(localStorage.getItem('rustavi-lap') || '{}'); } catch { return {}; } }, set(v) { try { localStorage.setItem('rustavi-lap', JSON.stringify(v)); } catch {} } };
 const cfg = { ...DEF, ...store.get() }; if (!TEAMS[cfg.team]) cfg.team = 0; if (!canBrake(String(cfg.brakeKey))) cfg.brakeKey = DEF.brakeKey; if (cfg.best || cfg.bests) { delete cfg.best; delete cfg.bests; } if (!WEATHER.some(w => w[1] === cfg.weather)) cfg.weather = 'dry';
 const save = () => store.set(cfg), clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, t) => a + (b - a) * t, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
@@ -17,14 +17,15 @@ async function boot() {
   renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
   const T = makeTrack(), W = makeWorld(T, renderer), cam = new THREE.PerspectiveCamera(60, 1, .12, 1500), spray = makeSpray(), rain = makeRain(), post = makePost(renderer, W.scene, cam);
   W.refl.add(spray.mesh); W.scene.add(rain.mesh); const rRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 0 }); W.U.uRefl.value = rRT.texture;
-  const models = TEAMS.map((t, i) => { const m = makeCarModel(t, i === cfg.team ? 3072 : 2048); setEnv(m, W.envTex); m.visible = false; W.refl.add(m); return m; });
+  const models = TEAMS.map((t, i) => { const m = makeCarModel(t, isTouch() ? 1024 : i === cfg.team ? 3072 : 2048); setEnv(m, W.envTex); m.visible = false; W.refl.add(m); return m; });
   bend(W.scene); const input = makeInput(cfg), audio = makeAudio(cfg);
   let race = null, me = null, state = 'menu', free = false, acc = 0, clock = 0, paused = false, view = null, rep = null, rec = [], doneT = 0, lost = false, fade = 1, fadeTo = 0, shotT = 0;
 
   const ui = makeUI(cfg, TEAMS, {
-    race: f => startRace(f), resume: () => { paused = false; ui.pauseNote(''); ui.show('race'); }, restart: () => startRace(free), quit: () => startMenu(),
+    race: f => { if (isTouch()) goFull(); startRace(f); }, resume: () => { if (isTouch()) goFull(); paused = false; ui.pauseNote(''); ui.show('race'); }, restart: () => startRace(free), quit: () => startMenu(),
     change: k => { save(); if (['team', 'weather', 'rivals'].includes(k) && state === 'menu') startMenu(true); applyCfg(); },
   }, input, audio);
+  makeTouch(input, cfg, () => { if (state === 'race' && !paused && !me.done) pause(''); });
   ui.initMap(T);
   input.onLost = () => { if (state === 'race' && !paused && !me.done) pause('Gamepad disconnected. Reconnect it and choose Resume, or carry on with the keyboard.'); ui.controls(); };
   input.onFound = () => { if (paused) ui.pauseNote('Gamepad connected.'); ui.controls(); };
@@ -95,10 +96,10 @@ async function boot() {
     W.U.uWet.value = W.HN.treeU.wet.value = wet; W.U.uRain.value = r; const h = .35 + .65 * Math.max(r, wet * .5); W.U.uFogD.value = .0052 * h; W.scene.fog.density = .0048 * h; W.glow.material.uniforms.haze.value = h; W.beamU.k.value = .25 + .75 * Math.max(r, wet * .4);
     rainOn = r > .02; rain.u.I.value = .55 + .45 * r; rain.mesh.geometry.setDrawRange(0, 2 * Math.round(rainN / 2 * r));
   }
-  let scale = 1, low = false, ft = 16, slowN = 0, fastN = 0;
-  function resize() { low = cfg.gfx === 'low'; const w = innerWidth, h = innerHeight, cap = low ? .8 : cfg.gfx === 'high' ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1.5) * scale; renderer.setPixelRatio(cap); renderer.setSize(w, h, false); post.comp.setPixelRatio(cap); post.comp.setSize(w, h); post.setSamples(low ? 0 : 4); const k = cap * (low ? .4 : .5); rRT.setSize(Math.max(8, w * k | 0), Math.max(8, h * k | 0)); renderer.getDrawingBufferSize(W.U.uRes.value); cam.aspect = w / h; cam.updateProjectionMatrix(); post.u.asp.value = w / h; W.glow.material.uniforms.h.value = h * cap; rainN = low ? 8000 : 18000; }
+  const phone = isTouch(); let upright = 0, scale = 1, low = false, ft = 16, slowN = 0, fastN = 0;
+  function resize() { low = cfg.gfx === 'low'; const w = innerWidth, h = innerHeight, cap = low ? (phone ? Math.min(devicePixelRatio, 1.6) * scale : .8) : cfg.gfx === 'high' ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1.5) * scale; renderer.setPixelRatio(cap); renderer.setSize(w, h, false); post.comp.setPixelRatio(cap); post.comp.setSize(w, h); post.setSamples(low ? 0 : 4); const k = cap * (low ? .4 : .5); rRT.setSize(Math.max(8, w * k | 0), Math.max(8, h * k | 0)); renderer.getDrawingBufferSize(W.U.uRes.value); cam.aspect = w / h; cam.updateProjectionMatrix(); post.u.asp.value = w / h; W.glow.material.uniforms.h.value = h * cap; rainN = low ? 8000 : 18000; }
   addEventListener('resize', resize);
-  function autoQ(ms) { if (cfg.gfx !== 'auto' || document.hidden || !document.hasFocus() || ms > 100) return; ft += (ms - ft) * .05; if (ft > 19.5) { fastN = 0; if (++slowN > 70 && scale > .5) { scale = Math.max(.5, scale - .12); slowN = 0; ft = 16; resize(); } } else { slowN = 0; } }
+  function autoQ(ms) { if (!(cfg.gfx === 'auto' || phone && low) || document.hidden || !document.hasFocus() || ms > 100) return; ft += (ms - ft) * .05; if (ft > 19.5) { fastN = 0; if (++slowN > 70 && scale > .5) { scale = Math.max(.5, scale - .12); slowN = 0; ft = 16; resize(); } } else { slowN = 0; } }
 
   function handle(ev) {
     const N = me || race.cars[0];
@@ -119,6 +120,7 @@ async function boot() {
   }
   function step(dt, ms) {
     autoQ(ms); const I = input.poll(dt, me?.speed || 0);
+    upright = input.device === 'touch' && isPortrait() && state === 'race' && ui.screen === 'race' && !me.done ? upright + dt : 0; if (upright > 1.5) { upright = 0; pause('Turn your phone sideways to drive.'); }
     if (state === 'race' && ui.screen === 'race') {
       if (I.ev.has('pause') && !me.done) pause(''); else {
         if (I.ev.has('camera')) { cfg.cam = (cfg.cam + 1) % 3; save(); ui.msg(['Chase', 'Onboard', 'Trackside'][cfg.cam], '', 1100); }
