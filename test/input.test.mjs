@@ -11,8 +11,10 @@ test('brake key: free keys only, any choice brakes, boost keeps a key', async ()
 });
 test('touch: thumb steers, pedals press, buttons fire once, a menu lets everything go', async () => {
   globalThis.addEventListener = (n, f) => {}; const { makeInput } = await import('../src/input.js'); Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true });
-  const I = makeInput({ bite: 2, sens: 3, rumble: 0, brakeKey: 'KeyS' }); I.device = 'touch'; I.releaseTouch = () => { I.touch.steer = 0; I.touch.gas = I.touch.brake = false; };
-  I.touch.steer = 1; I.touch.gas = true; for (let i = 0; i < 30; i++) I.poll(1 / 60, 50); assert.deepEqual([I.steer, I.throttle, I.brake], [1, 1, 0]);
+  const I = makeInput({ bite: 2, sens: 3, rumble: 0, brakeKey: 'KeyS' }); I.device = 'touch'; I.releaseTouch = () => { I.touch.steer = 0; I.touch.gas = I.touch.brake = 0; };
+  I.touch.steer = 1; I.touch.gas = 1; for (let i = 0; i < 30; i++) I.poll(1 / 60, 50); assert.deepEqual([I.steer, I.throttle, I.brake], [1, 1, 0]);
+  I.touch.gas = .4; I.touch.brake = .25; for (let i = 0; i < 60; i++) I.poll(1 / 60, 50); assert(Math.abs(I.throttle - .4) < 1e-6 && Math.abs(I.brake - .25) < 1e-6);
+  const { pedalAt } = await import('../src/touch.js'); for (const y of [200, 181]) assert.equal(pedalAt(y, 100, 100), 0); for (const y of [100, 124]) assert.equal(pedalAt(y, 100, 100), 1); assert(Math.abs(pedalAt(152.5, 100, 100) - .5) < .001);
   I.taps.add('camera'); assert(I.poll(1 / 60, 50).ev.has('camera')); assert(!I.poll(1 / 60, 50).ev.has('camera'));
   I.menu = true; for (let i = 0; i < 30; i++) I.poll(1 / 60, 50); assert.deepEqual([I.steer, I.throttle], [0, 0]);
 });
