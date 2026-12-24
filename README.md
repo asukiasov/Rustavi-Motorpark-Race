@@ -43,7 +43,7 @@ Every push to `main` runs the tests and publishes the game to GitHub Pages.
 | Pause | Menu | Esc |
 | Full screen | | F |
 
-On a phone, hold it sideways: slide your left thumb to steer, and use the GAS, BRAKE and BOOST buttons on the right. GAS and BRAKE are pressed by height: touch low for a little, slide up for more.
+On a phone, hold it sideways: slide your left thumb to steer, and use the GAS, BRAKE and BOOST buttons on the right. GAS and BRAKE are pressed by height: touch low for a little, slide up for more. Slide from GAS onto BOOST, which also gives full gas.
 
 ## Code
 

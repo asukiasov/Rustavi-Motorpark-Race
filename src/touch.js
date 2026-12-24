@@ -18,15 +18,16 @@ export function makeTouch(input, cfg, onLeave) {
   pad.addEventListener('pointerdown', e => { if (id !== null) return; e.preventDefault(); id = e.pointerId; const r = pad.getBoundingClientRect(); x0 = clamp(e.clientX, r.left + r.width * .3, r.right - r.width * .3); pad.setPointerCapture(id); pad.classList.add('o'); steer(e); });
   pad.addEventListener('pointermove', e => { if (e.pointerId === id) steer(e); });
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(n, e => { if (e.pointerId === id) centre(); });
-  const pedals = [['tGas', 'gas'], ['tBrake', 'brake']].map(([el, k]) => {
-    const b = $(el), num = b.querySelector('b'); let pid = null;
-    const set = v => { V[k] = v; b.style.setProperty('--v', v); num.textContent = pid === null ? '' : Math.round(v * 100) + '%'; b.classList.toggle('o', pid !== null); }, off = () => { pid = null; set(0); };
-    const move = e => { const r = b.getBoundingClientRect(); set(pedalAt(e.clientY, r.top, r.height)); };
-    b.addEventListener('pointerdown', e => { e.preventDefault(); if (pid !== null) return; pid = e.pointerId; b.setPointerCapture(pid); move(e); });
-    b.addEventListener('pointermove', e => { if (e.pointerId === pid) move(e); });
-    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, e => { if (e.pointerId === pid) off(); }); return off;
-  });
-  { const b = $('tBoost'), off = () => { V.boost = false; b.classList.remove('o'); }; b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); V.boost = true; b.classList.add('o'); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, off); pedals.push(off); }
+  // one thumb per pedal; the gas thumb can slide onto BOOST and back without lifting
+  const show = (b, k, v) => { V[k] = v ?? 0; b.style.setProperty('--v', V[k]); b.querySelector('b').textContent = v === null ? '' : Math.round(v * 100) + '%'; b.classList.toggle('o', v !== null); };
+  const gas = $('tGas'), brake = $('tBrake'), boost = $('tBoost'), over = (b, e) => { const r = b.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; }, level = (b, e) => { const r = b.getBoundingClientRect(); return pedalAt(e.clientY, r.top, r.height); };
+  const setBoost = on => { V.boost = on; boost.classList.toggle('o', on); };
+  const thumb = (els, move, off) => { let pid = null; const end = () => { pid = null; off(); }; for (const b of els) { b.addEventListener('pointerdown', e => { e.preventDefault(); if (pid !== null) return; pid = e.pointerId; b.setPointerCapture(pid); move(e); }); b.addEventListener('pointermove', e => { if (e.pointerId === pid) move(e); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, e => { if (e.pointerId === pid) end(); }); } return end; };
+  const pedals = [
+    // between the two buttons nothing changes, so crossing the gap never lifts the throttle
+    thumb([gas, boost], e => { if (over(boost, e)) setBoost(true); else if (V.boost && !over(gas, e)) return; else setBoost(false); show(gas, 'gas', V.boost ? 1 : level(gas, e)); }, () => { setBoost(false); show(gas, 'gas', null); }),
+    thumb([brake], e => show(brake, 'brake', level(brake, e)), () => show(brake, 'brake', null)),
+  ];
   for (const [el, k] of [['tPause', 'pause'], ['tCam', 'camera'], ['tReset', 'reset'], ['tUp', 'gup'], ['tDown', 'gdown']]) $(el).addEventListener('pointerdown', e => { e.preventDefault(); input.taps.add(k); });
   $('touch').addEventListener('contextmenu', e => e.preventDefault());
   input.releaseTouch = () => { if (id !== null) centre(); for (const off of pedals) off(); };
